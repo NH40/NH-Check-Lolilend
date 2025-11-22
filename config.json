@@ -1,0 +1,7 @@
+{
+	"site_url": "https://loliland.ru/ru/cabinet/bonus",
+	"check_interval_hours": 24,
+	"coins_per_click": 50,
+	"browser_timeout": 30,
+	"headless_mode": true
+}
