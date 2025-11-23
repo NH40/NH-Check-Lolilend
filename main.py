@@ -1,12 +1,14 @@
 import time
 import datetime
+import json
 import os
+import pickle
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.service import Service
 import threading
 import pystray
@@ -14,13 +16,46 @@ from PIL import Image
 import sys
 import logging
 
-class CoinCollector:
+class LolilandBot:
     def __init__(self):
+        self.config_file = "config.json"
         self.data_file = "coin_data.txt"
         self.log_file = "coin_collector.log"
         self.stats_file = "coin_stats.txt"
+        self.load_config()
         self.setup_logging()
         self.load_data()
+        
+    def load_config(self):
+        """Загружает конфигурацию из файла"""
+        try:
+            if os.path.exists(self.config_file):
+                with open(self.config_file, 'r', encoding='utf-8') as f:
+                    self.config = json.load(f)
+            else:
+                # Создаем конфиг по умолчанию
+                self.config = {
+                    "access_id": "YOUR_ACCESS_ID_HERE",
+                    "access_token": "YOUR_ACCESS_TOKEN_HERE",
+                    "bonus_url": "https://loliland.ru/ru/cabinet/bonus",
+                    "domain": "loliland.ru",
+                    "check_interval_hours": 24
+                }
+                self.save_config()
+                
+            logging.info("Конфиг загружен")
+        except Exception as e:
+            logging.error(f"Ошибка загрузки конфига: {e}")
+            self.config = {}
+        
+    def save_config(self):
+        """Сохраняет конфигурацию"""
+        try:
+            with open(self.config_file, 'w', encoding='utf-8') as f:
+                json.dump(self.config, f, ensure_ascii=False, indent=2)
+            logging.info("Конфиг сохранен")
+        except Exception as e:
+            logging.error(f"Ошибка сохранения конфига: {e}")
         
     def setup_logging(self):
         logging.basicConfig(
@@ -33,13 +68,11 @@ class CoinCollector:
         )
         
     def load_data(self):
-        """Загружает данные из файла"""
         try:
             if os.path.exists(self.data_file):
                 with open(self.data_file, 'r', encoding='utf-8') as f:
                     lines = f.readlines()
                     if lines:
-                        # Берем последнюю запись для общего количества
                         last_line = lines[-1]
                         if "Всего:" in last_line:
                             self.total_coins = int(last_line.split("Всего:")[1].strip().split(")")[0])
@@ -49,303 +82,299 @@ class CoinCollector:
                         self.total_coins = 0
             else:
                 self.total_coins = 0
-                
-            logging.info(f"Загружено данных: {self.total_coins} монет")
+            logging.info(f"Загружено: {self.total_coins} монет")
         except Exception as e:
-            logging.error(f"Ошибка загрузки данных: {e}")
+            logging.error(f"Ошибка загрузки: {e}")
             self.total_coins = 0
             
     def save_data(self, coins_added=50):
-        """Сохраняет данные в файл"""
         try:
             self.total_coins += coins_added
             current_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             
-            # Добавляем запись в историю
             with open(self.data_file, 'a', encoding='utf-8') as f:
                 f.write(f"{current_time}: +{coins_added} монет (Всего: {self.total_coins})\n")
             
-            # Обновляем статистику
             with open(self.stats_file, 'w', encoding='utf-8') as f:
-                f.write("=== АВТОМАТИЧЕСКИЙ СБОРЩИК МОНЕТ LOLILAND ===\n")
-                f.write(f"Последнее обновление: {current_time}\n")
-                f.write(f"Всего собрано монет: {self.total_coins}\n")
-                f.write(f"Количество сборов: {self.total_coins // 50}\n")
+                f.write("=== АВТОМАТИЧЕСКИЙ СБОРЩИК МОНЕТ ===\n")
+                f.write(f"Обновлено: {current_time}\n")
+                f.write(f"Всего монет: {self.total_coins}\n")
+                f.write(f"Сборов: {self.total_coins // 50}\n")
                 f.write(f"Следующий сбор: через 24 часа\n")
-                f.write(f"Статус: Активен\n")
+                f.write(f"Используется прямой доступ\n")
             
-            logging.info(f"Данные сохранены: +{coins_added} монет. Всего: {self.total_coins}")
+            logging.info(f"Сохранено: +{coins_added} монет. Всего: {self.total_coins}")
+            return True
+        except Exception as e:
+            logging.error(f"Ошибка сохранения: {e}")
+            return False
+
+    def set_access_cookies(self, driver):
+        """Устанавливает access cookies для обхода авторизации"""
+        try:
+            # Сначала загружаем основную страницу чтобы установить домен
+            driver.get(f"https://{self.config['domain']}")
+            time.sleep(2)
+            
+            # Очищаем существующие cookies
+            driver.delete_all_cookies()
+            
+            # Устанавливаем access cookies
+            access_cookies = [
+                {
+                    'name': 'access_id',
+                    'value': self.config['access_id'],
+                    'domain': self.config['domain'],
+                    'path': '/'
+                },
+                {
+                    'name': 'access_token', 
+                    'value': self.config['access_token'],
+                    'domain': self.config['domain'],
+                    'path': '/'
+                }
+            ]
+            
+            for cookie in access_cookies:
+                driver.add_cookie(cookie)
+            
+            logging.info("Access cookies установлены")
             return True
             
         except Exception as e:
-            logging.error(f"Ошибка сохранения данных: {e}")
+            logging.error(f"Ошибка установки cookies: {e}")
             return False
-    
-    def find_clickable_button(self, driver):
-        """Ищет кликабельную кнопку бонуса"""
-        button_selectors = [
+
+    def verify_access(self, driver):
+        """Проверяет что доступ работает"""
+        try:
+            # Перезагружаем страницу с установленными cookies
+            driver.get(self.config["bonus_url"])
+            time.sleep(5)
+            
+            # Сохраняем скриншот для проверки
+            driver.save_screenshot("access_check.png")
+            
+            # Проверяем что мы на странице бонусов (а не на странице входа)
+            current_url = driver.current_url
+            page_title = driver.title
+            page_source = driver.page_source
+            
+            logging.info(f"Текущий URL: {current_url}")
+            logging.info(f"Заголовок страницы: {page_title}")
+            
+            # Признаки успешного доступа
+            success_indicators = [
+                "bonus" in current_url,
+                "cabinet" in current_url,
+                "бонус" in page_source.lower(),
+                "награда" in page_source.lower(),
+                "bonus" in page_source.lower()
+            ]
+            
+            # Признаки неудачного доступа (редирект на логин)
+            failure_indicators = [
+                "login" in current_url,
+                "auth" in current_url,
+                "войти" in page_source.lower(),
+                "логин" in page_source.lower()
+            ]
+            
+            if any(success_indicators):
+                logging.info("✅ Доступ к странице бонусов получен!")
+                return True
+            elif any(failure_indicators):
+                logging.error("❌ Доступ запрещен - редирект на страницу входа")
+                return False
+            else:
+                logging.warning("⚠️ Неизвестный статус доступа")
+                return True
+                
+        except Exception as e:
+            logging.error(f"Ошибка проверки доступа: {e}")
+            return False
+
+    def find_bonus_button(self, driver):
+        """Ищет кнопку получения бонуса"""
+        selectors = [
             "button.button-p:not([disabled])",
             "button[class*='button-p']:not([disabled])",
             ".cabinet-content_content button:not([disabled])",
             "button.size_medium:not([disabled])",
-            "button[type='button']:not([disabled])",
-            ".bonus-button:not([disabled])",
-            "[class*='bonus'] button:not([disabled])",
-            "[class*='reward'] button:not([disabled])",
-            "button.button-p",  # Пробуем даже заблокированные
-            ".cabinet-content_content button",
-            "button",  # Любая кнопка
+            "button.button-p",
+            ".bonus-button",
+            "button",
         ]
         
-        for selector in button_selectors:
+        for selector in selectors:
             try:
-                logging.info(f"Поиск кнопки: {selector}")
                 button = WebDriverWait(driver, 10).until(
                     EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
                 )
-                
-                # Проверяем, что кнопка видимая и доступная
-                if button.is_displayed() and button.is_enabled():
-                    logging.info(f"Кнопка найдена: {selector}")
-                    return button
-                    
-            except (TimeoutException, NoSuchElementException):
-                continue
-            except Exception as e:
-                logging.warning(f"Ошибка при поиске {selector}: {e}")
+                if button.is_displayed():
+                    button_text = button.text.lower()
+                    # Проверяем что это похоже на кнопку бонуса
+                    if any(word in button_text for word in ['бонус', 'получить', 'награда', 'bonus', 'get', 'claim']):
+                        logging.info(f"Найдена кнопка бонуса: {selector} - {button.text}")
+                        return button
+            except:
                 continue
         
-        logging.error("Ни одна кнопка не найдена")
+        # Если не нашли по селекторам, ищем по тексту
+        try:
+            buttons = driver.find_elements(By.TAG_NAME, "button")
+            for button in buttons:
+                if button.is_displayed() and button.is_enabled():
+                    button_text = button.text.lower()
+                    if any(word in button_text for word in ['бонус', 'получить', 'награда']):
+                        logging.info(f"Найдена кнопка бонуса по тексту: {button.text}")
+                        return button
+        except:
+            pass
+            
+        logging.error("Кнопка бонуса не найдена")
         return None
             
-    def collect_coins(self):
-        """Основная функция сбора монет"""
+    def collect_bonus(self):
+        """Основная функция сбора бонуса через прямой доступ"""
         driver = None
         try:
-            logging.info("Запуск браузера...")
+            logging.info("Запуск браузера для прямого доступа")
             
-            # Настройки Chrome - УПРОЩЕННЫЕ ДЛЯ СТАБИЛЬНОСТИ
             chrome_options = Options()
-            chrome_options.add_argument("--headless")  # Старый headless для стабильности
+            chrome_options.add_argument("--headless")
             chrome_options.add_argument("--no-sandbox")
             chrome_options.add_argument("--disable-dev-shm-usage")
-            chrome_options.add_argument("--disable-gpu")
-            chrome_options.add_argument("--window-size=1280,720")  # Уменьшен размер
-            chrome_options.add_argument("--disable-extensions")
-            chrome_options.add_argument("--disable-plugins")
-            chrome_options.add_argument("--disable-images")  # Ускоряет загрузку
-            chrome_options.add_argument("--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            chrome_options.add_argument("--window-size=1280,720")
             
-            # Используем ChromeDriver
             service = Service(executable_path=r"chromedriver.exe")
             driver = webdriver.Chrome(service=service, options=chrome_options)
             
-            driver.implicitly_wait(10)
-            
-            URL = "https://loliland.ru/ru/cabinet/bonus"
-            logging.info(f"Переход на страницу: {URL}")
-            driver.get(URL)
-            
-            # Ждем загрузки страницы
-            time.sleep(10)  # Увеличили время ожидания
-            logging.info("Страница загружена")
-            
-            # Сохраняем скриншот для отладки
-            try:
-                driver.save_screenshot("page_before_click.png")
-                logging.info("Скриншот сохранен: page_before_click.png")
-            except:
-                logging.warning("Не удалось сохранить скриншот")
-            
-            # Ищем кнопку
-            button = self.find_clickable_button(driver)
-            
-            if not button:
-                logging.error("Не удалось найти кнопку для нажатия")
-                # Сохраняем HTML для анализа
-                try:
-                    with open("page_source.html", "w", encoding="utf-8") as f:
-                        f.write(driver.page_source)
-                    logging.info("HTML страницы сохранен: page_source.html")
-                except:
-                    pass
+            # Устанавливаем access cookies
+            if not self.set_access_cookies(driver):
+                logging.error("Не удалось установить access cookies")
                 return False
             
-            # Получаем информацию о кнопке
-            button_text = button.text.replace('\n', ' ')
-            button_classes = button.get_attribute("class")
-            is_disabled = button.get_attribute("disabled")
+            # Проверяем доступ
+            if not self.verify_access(driver):
+                logging.error("Нет доступа к странице бонусов")
+                return False
             
-            logging.info(f"Информация о кнопке:")
-            logging.info(f"   Текст: {button_text}")
-            logging.info(f"   Классы: {button_classes}")
-            logging.info(f"   Заблокирована: {is_disabled}")
+            # Сохраняем скриншот страницы бонусов
+            driver.save_screenshot("bonus_page.png")
+            logging.info("Страница бонусов загружена")
             
-            # Прокручиваем к кнопке
-            driver.execute_script("arguments[0].scrollIntoView(true);", button)
-            time.sleep(2)
+            # Ищем кнопку бонуса
+            button = self.find_bonus_button(driver)
+            if not button:
+                logging.error("Кнопка бонуса не найдена")
+                # Сохраняем HTML для отладки
+                with open("bonus_page.html", "w", encoding="utf-8") as f:
+                    f.write(driver.page_source)
+                return False
             
-            # Пробуем нажать кнопку
-            logging.info("Попытка нажать кнопку...")
+            # Нажимаем кнопку
+            logging.info(f"Нажимаем кнопку: {button.text}")
             try:
-                # Сначала обычный клик
                 button.click()
-                logging.info("Кнопка нажата через .click()")
-            except Exception as e:
-                logging.warning(f"Ошибка обычного клика: {e}, пробуем JavaScript...")
-                try:
-                    driver.execute_script("arguments[0].click();", button)
-                    logging.info("Кнопка нажата через JavaScript")
-                except Exception as js_e:
-                    logging.error(f"Ошибка JavaScript клика: {js_e}")
-                    return False
-            
-            # Ждем обработки нажатия
+            except:
+                driver.execute_script("arguments[0].click();", button)
+                
+            logging.info("Кнопка бонуса нажата")
             time.sleep(5)
             
             # Сохраняем скриншот после нажатия
-            try:
-                driver.save_screenshot("page_after_click.png")
-                logging.info("Скриншот после нажатия: page_after_click.png")
-            except:
-                pass
+            driver.save_screenshot("after_bonus_click.png")
             
-            # Сохраняем данные о сборе
             success = self.save_data(50)
-            
-            if success:
-                logging.info("Сбор монет завершен успешно!")
-            else:
-                logging.error("Ошибка при сохранении данных")
-                
             return success
             
         except Exception as e:
-            logging.error(f"Критическая ошибка при сборе монет: {e}")
+            logging.error(f"Ошибка сбора бонуса: {e}")
             return False
-            
         finally:
             if driver:
-                try:
-                    driver.quit()
-                    logging.info("Браузер закрыт")
-                except:
-                    pass
+                driver.quit()
+                logging.info("Браузер закрыт")
 
 class TrayApp:
     def __init__(self):
-        self.collector = CoinCollector()
+        self.bot = LolilandBot()
         self.icon = None
         self.running = True
         
     def create_icon(self):
-        """Создает иконку для трея"""
-        # Создаем зеленую иконку
-        image = Image.new('RGB', (64, 64), color='#2E7D32')
+        image = Image.new('RGB', (64, 64), color='green')
         return image
         
     def on_quit(self, icon, item):
-        """Обработчик выхода"""
-        logging.info("Завершение работы программы...")
+        logging.info("Выход")
         self.running = False
         icon.stop()
         
     def show_status(self, icon, item):
-        """Показывает статус"""
-        status_msg = f"Loliland Collector\nВсего монет: {self.collector.total_coins}\nСтатус: Активен"
-        icon.notify(status_msg, "Статус программы")
+        status_msg = f"Монет: {self.bot.total_coins}\nДоступ: Прямой\nСтатус: Активен"
+        icon.notify(status_msg, "Loliland Collector")
+        
+    def edit_config(self, icon, item):
+        """Открывает конфиг для редактирования"""
+        try:
+            os.startfile("config.json")
+            logging.info("Конфиг открыт для редактирования")
+        except Exception as e:
+            logging.error(f"Не удалось открыть конфиг: {e}")
         
     def manual_collect(self, icon, item):
-        """Ручной запуск сбора"""
-        logging.info("Ручной запуск сбора...")
-        success = self.collector.collect_coins()
+        logging.info("Ручной сбор")
+        success = self.bot.collect_bonus()
         if success:
-            icon.notify(f"Собрано +50 монет!\nВсего: {self.collector.total_coins}", "Ручной сбор")
+            icon.notify(f"+50 монет! Всего: {self.bot.total_coins}", "Успех")
         else:
-            icon.notify("Ошибка при сборе", "Ручной сбор")
+            icon.notify("Ошибка сбора", "Ошибка")
         
     def run_scheduled_task(self):
-        """Запускает задачу по расписанию"""
         logging.info("Планировщик запущен")
         
         while self.running:
             try:
-                current_time = datetime.datetime.now()
-                logging.info(f"Проверка времени: {current_time}")
+                logging.info("Автосбор...")
+                success = self.bot.collect_bonus()
                 
-                # Запускаем сбор
-                logging.info("Запуск автоматического сбора...")
-                success = self.collector.collect_coins()
+                if success and self.icon:
+                    self.icon.notify(f"+50 монет\nВсего: {self.bot.total_coins}", "Автосбор")
                 
-                if success:
-                    logging.info("Автоматический сбор завершен")
-                    if self.icon:
-                        self.icon.notify(
-                            f"Автосбор завершен!\n+50 монет\nВсего: {self.collector.total_coins}", 
-                            "Loliland Collector"
-                        )
-                else:
-                    logging.error("Ошибка автоматического сбора")
-                    if self.icon:
-                        self.icon.notify(
-                            "Ошибка автоматического сбора\nПроверьте логи", 
-                            "Loliland Collector"
-                        )
-                
-                # Ждем 24 часа до следующего запуска
-                next_run = current_time + datetime.timedelta(hours=24)
-                logging.info(f"Следующий запуск: {next_run}")
-                
-                # Ждем 24 часа, проверяя каждую минуту не вышли ли
-                for _ in range(24 * 60):
+                # Ждем указанное в конфиге время
+                interval_hours = self.bot.config.get("check_interval_hours", 24)
+                for _ in range(interval_hours * 60):
                     if not self.running:
                         break
                     time.sleep(60)
                     
             except Exception as e:
-                logging.error(f"Ошибка в планировщике: {e}")
-                time.sleep(3600)  # Ждем час при ошибке
+                logging.error(f"Ошибка планировщика: {e}")
+                time.sleep(3600)
                 
     def run(self):
-        """Запускает приложение"""
-        # Запускаем фоновую задачу в отдельном потоке
         scheduler_thread = threading.Thread(target=self.run_scheduled_task, daemon=True)
         scheduler_thread.start()
         
-        # Создаем меню для иконки в трее
         menu = pystray.Menu(
             pystray.MenuItem("Статус", self.show_status),
             pystray.MenuItem("Собрать сейчас", self.manual_collect),
+            pystray.MenuItem("Настройки", self.edit_config),
             pystray.MenuItem("Выход", self.on_quit)
         )
         
-        # Создаем иконку в системном трее
-        self.icon = pystray.Icon(
-            "loliland_collector", 
-            self.create_icon(), 
-            "Loliland Collector", 
-            menu
-        )
-        
-        logging.info("Программа запущена и работает в трее")
+        self.icon = pystray.Icon("loliland_collector", self.create_icon(), "Loliland Collector", menu)
         self.icon.run()
 
 def main():
-    """Главная функция"""
-    print("=" * 50)
-    print("       LOLILAND COLLECTOR")
-    print("=" * 50)
-    print("Автоматический сбор бонусов")
-    print("Работает каждые 24 часа")
-    print("Логи: coin_collector.log")
-    print("Данные: coin_data.txt")
-    print("Статистика: coin_stats.txt")
-    print("=" * 50)
-    print("Для управления: правая кнопка по иконке в трее")
-    print("Для выхода: правая кнопка -> Выход")
-    print("=" * 50)
+    print("LOLILAND COLLECTOR")
+    print("Прямой доступ через Access Token")
+    print("Автосбор каждые 24 часа")
+    print("Иконка в трее")
+    print("Настройки в config.json")
     
-    # Запускаем приложение
     app = TrayApp()
     app.run()
 
