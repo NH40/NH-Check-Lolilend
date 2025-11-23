@@ -1,0 +1,34 @@
+2025-11-23 09:44:42,508 - INFO - Запуск браузера...
+2025-11-23 09:44:44,170 - ERROR - Ошибка при сборе монет: Message: session not created: This version of ChromeDriver only supports Chrome version 124
+Current browser version is 142.0.7444.176 with binary path C:\Program Files\Google\Chrome\Application\chrome.exe; For documentation on this error, please visit: https://www.selenium.dev/documentation/webdriver/troubleshooting/errors#sessionnotcreatedexception
+Stacktrace:
+	GetHandleVerifier [0x00007FF69BBA3D32+60418]
+	(No symbol) [0x00007FF69BB1B912]
+	(No symbol) [0x00007FF69B9D7B94]
+	(No symbol) [0x00007FF69BA15702]
+	(No symbol) [0x00007FF69BA14902]
+	(No symbol) [0x00007FF69BA0EA4A]
+	(No symbol) [0x00007FF69BA0A814]
+	(No symbol) [0x00007FF69BA55DD7]
+	(No symbol) [0x00007FF69BA55450]
+	(No symbol) [0x00007FF69BA4A6C3]
+	(No symbol) [0x00007FF69BA18DAC]
+	(No symbol) [0x00007FF69BA199E1]
+	GetHandleVerifier [0x00007FF69BEA75AD+3220605]
+	GetHandleVerifier [0x00007FF69BEE9CC7+3492759]
+	GetHandleVerifier [0x00007FF69BEE241F+3461871]
+	GetHandleVerifier [0x00007FF69BC5D376+819782]
+	(No symbol) [0x00007FF69BB270DF]
+	(No symbol) [0x00007FF69BB21D74]
+	(No symbol) [0x00007FF69BB21F02]
+	(No symbol) [0x00007FF69BB12584]
+	BaseThreadInitThunk [0x00007FF8AF80E8D7+23]
+	RtlUserThreadStart [0x00007FF8B088C53C+44]
+
+2025-11-23 09:49:15,932 - INFO - Запуск браузера...
+2025-11-23 09:49:18,469 - INFO - Переход по URL: https://loliland.ru/ru/cabinet/bonus
+2025-11-23 09:49:24,933 - INFO - Страница загружена
+2025-11-23 09:49:24,935 - INFO - Данные сохранены: +50 монет. Всего: 50
+2025-11-23 09:49:25,512 - INFO - Браузер закрыт
+2025-11-23 09:53:53,617 - INFO - Загружено данных: 50 монет
+2025-11-23 09:57:24,306 - INFO - Загружено данных: 50 монет

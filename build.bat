@@ -1,36 +1,35 @@
 @echo off
 chcp 65001 >nul
 echo ========================================
-echo    Сборка Loliland Collector
+echo    ФИНАЛЬНАЯ СБОРКА LOLILAND COLLECTOR
 echo ========================================
 
 echo.
 echo 📦 Проверка зависимостей...
-python -c "import selenium, pystray, PIL, pyinstaller" 2>nul
+python -c "import selenium, pystray, PIL" 2>nul
 if %errorlevel% neq 0 (
-    echo ❌ Не все зависимости установлены
-    echo 🚀 Запуск установщика...
-    python install.py
+    echo ❌ Установка зависимостей...
+    pip install -r requirements.txt
 )
 
 echo.
-echo 🎨 Создание иконки...
-python create_icon.py
-
-echo.
-echo 🔨 Сборка EXE файла...
+echo 🚀 Сборка EXE файла...
 pyinstaller --onefile --windowed --name="LolilandCollector" --icon=icon.ico main.py
 
 if %errorlevel% equ 0 (
     echo.
-    echo ✅ Сборка завершена успешно!
+    echo ✅ СБОРКА ЗАВЕРШЕНА!
     echo 📁 EXE файл: dist\LolilandCollector.exe
     echo.
-    echo 🚀 Запустите LolilandCollector.exe
+    echo 🎯 ИНСТРУКЦИЯ:
+    echo 1. Запустите LolilandCollector.exe
+    echo 2. Программа появится в системном трее
+    echo 3. Автосбор каждые 24 часа
+    echo 4. Правый клик по иконке для управления
+    echo.
 ) else (
     echo.
     echo ❌ Ошибка при сборке!
-    echo 💡 Попробуйте: pip install pyinstaller
 )
 
 echo.
