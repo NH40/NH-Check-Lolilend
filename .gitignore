@@ -1,0 +1,39 @@
+# Виртуальное окружение Python
+.venv/
+venv/
+env/
+
+# Папки сборки и дистрибуции
+build/
+dist/
+*.egg-info/
+
+# Логи
+*.log
+
+# Файлы данных
+coin_data.txt
+coin_stats.txt
+
+# Конфигурационные файлы (если содержат чувствительные данные)
+config.json
+
+# Исполняемые файлы (кроме скриптов)
+chromedriver.exe
+
+# Временные файлы
+*.tmp
+*.temp
+
+# Файлы IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+
+# Батники (если не нужны в репозитории)
+build.bat
